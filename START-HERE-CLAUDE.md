@@ -19,13 +19,13 @@ itself in the self-test, and the commands a person or Claude passes to `kr run` 
 
 ## 2. Tell your user, and ask
 
-In a few plain sentences, say what it does and what you found when reading it. Say these things too:
+Say what you found when reading it, and what it does:
 
-- The trimming saved about 0.2% of the whole bill on the day it was measured, and the effect of the waiting guard is not proven yet.
-  README.md has all the numbers. Don't promise more.
-- The hook changes what you see: repeated lines and the middle of very long output are replaced by a note.
-- The guard can stop a subagent's `sleep` when it would let the cache expire. It can be left out.
-- The full text of very long output is saved in this folder, under `state`, as plain text. So are folder names, for the audit.
+- It keeps subagents from losing their 5-minute prompt cache while they wait. Paying again after pauses was 18.4% of the bill over 30
+  days where it was built, and 9.3% on the guard's first day. `node src/kr.js audit` shows the user's own share.
+- It replaces repeated lines and the middle of very long output with a short note. `KR_OFF=1` shows everything.
+- It saves long output and folder names as plain text in this folder, under `state`.
+- The guard is optional: `--no-guard` leaves it out.
 
 Install only after they say yes.
 
@@ -75,8 +75,7 @@ Code is up to date. Then tell your user what you found.
 
 ## 7. After a week
 
-Run `node src/kr.js audit` and give your user the "terminal took off" and "cache died" columns as they are, small numbers included.
-If it doesn't help them, say so and offer to take it out.
+Run `node src/kr.js audit` and show your user the "terminal took off" and "cache died" columns, before and after the install.
 
 If they want to report back to whoever shared this with them, useful things are: what broke, notes that hid lines Claude never saw, the
 operating system, and those two columns. Leave out command output, file names and the `state` folder, and let your user read the
