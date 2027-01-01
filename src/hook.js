@@ -49,7 +49,7 @@ function fold(lines, seen, escape) {
 }
 
 // Commands that show file contents: never squeeze or shape-fold those, the agent asked for every line.
-const READS = /(^|[;&|({]\s*|\bcd\s+\S+\s*(&&|;)\s*)(cat|sed|head|tail|awk|cut|nl|grep|egrep|rg|diff|jq|less|more|type|gc|Get-Content|Select-String|sls|kr|node\s+\S*kr\.js|git\s+(show|diff|log|blame))\b/i;
+const READS = /(^|[;&|({\n]\s*|\bdo\s+|\bcd\s+\S+\s*(&&|;)\s*)(cat|sed|head|tail|awk|cut|nl|grep|egrep|rg|diff|jq|less|more|type|gc|Get-Content|Select-String|sls|kr|node\s+\S*kr\.js|ls|dir|find|fd|tree|du|gci|Get-ChildItem|git\s+(show|diff|log|blame|ls-files|ls-tree|status))\b/i; // files, and lists of files: every line may matter
 function trim(text, seen, cmd, escape) {
   const reading = READS.test(cmd);
   const lines = kr.clean(text).split('\n');
@@ -159,6 +159,9 @@ if (process.argv[2] === '--test') {
   assert(sq.length < 2500 && /shader failed/.test(sq), 'long noisy output keeps the error');
   const steps = Array.from({ length: 900 }, (_, i) => `step ${String.fromCharCode(97 + i % 26).repeat(1 + i % 40)} built a part called ${(i * 7919).toString(36)}x`).join('\n');
   assert(call('./build.sh', steps, { top: { session_id: 's9' } }), 'a long build is cut');
+  const names = Array.from({ length: 400 }, (_, i) => `src/some_folder/file_${i}.txt`).join('\n');
+  ['ls big', 'cd big && ls -1', 'find . -name "*.txt"', 'git ls-files', 'pwd\nls big', 'for d in a b; do ls $d; done', 'Get-ChildItem -Recurse'].forEach((c, i) => assert.strictEqual(call(c, names, { top: { session_id: 'list' + i } }), null, 'a list of files stays whole: ' + c));
+  assert(call('npm run build', names, { top: { session_id: 'list-b' } }), 'a build that prints as much is still cut');
   assert.strictEqual(call('sed -n 300,400p build.log', steps.split('\n').slice(299, 400).join('\n'), { top: { session_id: 's9' } }), null, 'lines it hid do not count as seen');
   assert.strictEqual(call('cat big.png', 'x'.repeat(5000), { isImage: true }), null, 'images untouched');
   assert.strictEqual(call('git status', 'short'), null, 'short output untouched');

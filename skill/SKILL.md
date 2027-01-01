@@ -27,7 +27,7 @@ Every Bash and PowerShell command runs exactly as you wrote it. Afterwards the h
   You still have those lines in your context, so carry on.
 - **After an edit**, reading the file again shows only the changed lines between notes like that.
 - **Long output from builds, scripts and ffmpeg** keeps its head, its tail and the lines that look like errors. The note gives an id: `kr show <id>` opens the rest.
-- **File contents are never squeezed.** For cat, sed, grep, git show and similar, only repeats are folded, and lines over 400 characters are cut with a marker.
+- **File contents and lists of files are never squeezed.** For cat, sed, grep, git show, ls, find and similar, only repeats are folded, and lines over 400 characters are cut with a marker.
 - **Need the full text again?** Bash: `KR_OFF=1 <command>`. PowerShell: `$env:KR_OFF=1; <command>`.
 - **After a compact, clear or resume** the hook forgets what the session saw. Each subagent has its own memory.
 - **A subagent that waits** gets one line about its 5-minute cache, at most 3 times. With the guard installed, a Bash `sleep` that would pass 5 minutes is stopped with "[kr] Not run": send the same command again in the next message.
