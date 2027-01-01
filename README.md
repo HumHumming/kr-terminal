@@ -1,10 +1,21 @@
-# kr terminal: save tokens in Claude Code
+# kr terminal: stop paying twice for the same Claude Code conversation
 
-When a Claude Code subagent waits more than 5 minutes for a build or a test, its prompt cache expires, and the next call pays for
-the whole conversation again. This hook stops that wait before it gets too long. It also folds terminal output Claude has already
-seen, and adds `kr` commands that find and read code in fewer calls.
+**Running lots of Claude Code agents on long builds, tests or renders? This is where your money goes.**
 
-On the sessions it was built on, paying again after pauses was 18.4% of the bill over 30 days. On the guard's first day it was 9.3%.
+A subagent's prompt cache lives for 5 minutes. When the agent waits longer than that, its next call pays for the whole conversation
+again, and nothing on the screen tells you. The more agents you have waiting, the more often you pay.
+
+In the two most wait-heavy batches of agents we measured, dead caches made up **20% and 39% of what those agents cost**. Replayed over the same
+sessions, this hook would have stopped waits worth up to 13% of it.
+
+kr terminal stops those waits before the cache dies. It also cuts repeated terminal output, and gives Claude commands that find and
+read code in one call instead of three.
+
+See what you're losing first. This reads your own sessions, on your computer, and installs nothing:
+
+```
+node src/kr.js audit          look at "cache died"
+```
 
 ## Install
 
@@ -25,12 +36,11 @@ It has no packages, no network code and no telemetry.
 
 ## What it does
 
-- **Guards the cache.** If a subagent's next `sleep` would push a wait past 5 minutes, Claude is told to send it in a new message, which
-  keeps the cache alive. Builds, tests and your main session are never stopped.
-- **Folds repeats.** Lines Claude already saw in the session become a one-line note. Very long build output keeps its start, its end and
-  its errors, and `kr show` opens the rest. This is the smaller saving, 0.2% of the bill on the first day.
-- **Shows your bill.** `kr audit` prices your own sessions and shows how much went to expired caches. Run it before you
-  install to see how much you lose that way: `node src/kr.js audit`.
+- **Keeps the cache alive.** If a subagent's next `sleep` would push a wait past 5 minutes, Claude is told to send it in a new message,
+  which renews the cache. Your builds, tests and main session always run.
+- **Cuts the noise.** Lines Claude already saw become a one-line note. Very long build output keeps its start, its end and its errors, and
+  `kr show` opens the rest. Files and lists of files stay whole.
+- **Shows your bill.** `kr audit` prices every call and shows how much went to dead caches.
 
 Put `KR_OFF=1` in front of a command to get its full output.
 
@@ -48,15 +58,13 @@ Put `KR_OFF=1` in front of a command to get its full output.
 | `kr cache -- <command>` | A test that runs again only when its files change |
 | `kr wait <file> --for <word>` | A wait for a file or a word in it, without a sleep loop |
 
-## Claude Code's own cache setting
-
-`"subagentPromptCacheTtl": "1h"` in `settings.json` gives subagents a [one-hour cache](https://code.claude.com/docs/en/prompt-caching).
-Writing to it costs 2 times the input price instead of 1.25, so it pays off when your subagents pause a lot. On the same sessions it
-would have cut the bill by 3.3% over 30 days. The guard keeps the cheaper cache and avoids the pause.
-
 ## Good to know
 
 The `state` folder holds saved command output, so leave it out if you share your copy. Run `--undo` before you move the folder.
+
+If your agents mostly sit through very long single commands, also look at Claude Code's own
+[one-hour cache setting](https://code.claude.com/docs/en/prompt-caching), `subagentPromptCacheTtl`. Writing to that cache costs more, so check
+your audit before and after.
 
 The idea of trimming terminal output comes from [rtk](https://github.com/rtk-ai/rtk); no code from it is used. Not made or endorsed by
 Anthropic. MIT licence.

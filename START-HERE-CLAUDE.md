@@ -21,8 +21,8 @@ itself in the self-test, and the commands a person or Claude passes to `kr run` 
 
 Say what you found when reading it, and what it does:
 
-- It keeps subagents from losing their 5-minute prompt cache while they wait. Paying again after pauses was 18.4% of the bill over 30
-  days where it was built, and 9.3% on the guard's first day. `node src/kr.js audit` shows the user's own share.
+- It keeps subagents from losing their 5-minute prompt cache while they wait. In the two most wait-heavy batches of agents it was measured on,
+  dead caches were 20% and 39% of the cost. `node src/kr.js audit` shows the user's own share, so run it for them first.
 - It replaces repeated lines and the middle of very long output with a short note. `KR_OFF=1` shows everything.
 - It saves long output and folder names as plain text in this folder, under `state`.
 - The guard is optional: `--no-guard` leaves it out.
