@@ -169,6 +169,13 @@ and re-reading context was about 80% of the bill, and Claude's own output about 
 
 **How long does the Claude Code prompt cache last?** In the sessions measured here, 5 minutes in a subagent and an hour in a main session.
 
+**Doesn't Claude Code have a setting for this?** Yes. `"subagentPromptCacheTtl": "1h"` in `settings.json` gives subagents a
+[one-hour cache](https://code.claude.com/docs/en/prompt-caching) (Claude Code 2.1.242 or later). Every write to that cache costs 2 times
+the input price instead of 1.25, also for subagents that never pause, so it pays off only when roughly 4 in 10 of the tokens your
+subagents write are rewrites after a pause. Priced on the sessions measured here, it would have cut the whole bill by 3.3% over 30 days
+and by 7.2% in the week before the guard. With the guard on, it would have added 2.5%, but that is only about a day of use. If your
+agents have to sit through long waits, try the setting. The guard keeps the cheaper writes and avoids the pause instead.
+
 **Does it help on a subscription?** The audit uses API list prices. How a plan's limits weigh each kind of token isn't published, so
 look at the shares, not the dollars.
 
