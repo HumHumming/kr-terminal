@@ -59,7 +59,7 @@ function trim(text, seen, cmd, escape) {
   return { text: res.join('\n'), hid: res.join('\n') !== folded.join('\n') }; // hid: something new was left out, so it does not count as seen
 }
 
-// A subagent's prompt cache lasts 5 minutes (the main session's an hour). Waits in one message run back to back; past 5 minutes the
+// A subagent's prompt cache lasts 5 minutes (the main session's an hour). Waits in one message can run one after another; past 5 minutes the
 // whole context is written again at 1.25 times the input price instead of read at 0.05.
 const LONG = 45000, LIMIT = 290000, NOTES = 3;
 const WAITS = /\bsleep\s+\d|\bStart-Sleep\b|\bkr(\.js)?["']?\s+wait\b|\b(until|while)\s[^\n]*;\s*do\b/;
@@ -78,7 +78,7 @@ function waitNote(k, cmd, ms, now = Date.now()) {
   if (start - s.to > 1500) { if (ms < LONG) return null; s.from = start; s.over = 0; } // a gap means a model call came between, which renews the cache
   s.to = now; let note = null;
   if (now - s.from > LIMIT && !s.over) { s.over = 1; note = `[kr] The calls in this message took ${((now - s.from) / 60000).toFixed(1)} minutes, so your 5-minute cache has expired and your whole context is billed again. Keep all waits in one message under 270 s together.`; }
-  else if (!s.notes && WAITS.test(cmd)) note = '[kr] You are a subagent, so your prompt cache lasts 5 minutes. Calls in one message run back to back: keep their waits under 270 s together, then wait again in a new message. A longer pause bills your whole context again, about 20 times the price of one more call.';
+  else if (!s.notes && WAITS.test(cmd)) note = '[kr] You are a subagent, so your prompt cache lasts 5 minutes. Calls in one message can run one after another: keep their waits under 270 s together, then wait again in a new message. A longer pause bills your whole context again, about 20 times the price of one more call.';
   if (note && s.notes++ >= NOTES) note = null;
   fs.mkdirSync(kr.SESS, { recursive: true }); fs.writeFileSync(f, JSON.stringify(s));
   return note;
@@ -89,8 +89,17 @@ function waitGuess(cmd, timeout) {
   const cap = Math.min(180000, +timeout || 120000); if (/\b(for|until|while)\s/.test(cmd) || /\bkr(\.js)?["']?\s+wait\b/.test(cmd)) return cap;
   return Math.min(cap, [...cmd.matchAll(/\b(?:sleep|Start-Sleep(?:\s+-S\w*)?)\s+(\d+)/g)].reduce((s, m) => s + m[1] * 1000, 0));
 }
+// An agent whose cache lasts an hour (cacheTtl: 1h in its agent file, or the setting for all of them) can wait as long as it likes.
+function hourCache(input) {
+  if (process.env.FORCE_PROMPT_CACHING_5M === '1') return false;
+  const home = process.env.CLAUDE_CONFIG_DIR || path.join(require('os').homedir(), '.claude');
+  let all = process.env.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL; if (!all) try { all = JSON.parse(fs.readFileSync(path.join(home, 'settings.json'), 'utf8')).subagentPromptCacheTtl; } catch { /* no settings */ }
+  if (all === '1h' || all === '5m') return all === '1h';
+  const n = String(input.agent_type || ''); if (!/^[\w-]+$/.test(n)) return false;
+  return [path.join(input.cwd || '.', '.claude'), home].some((d) => { try { return /^\s+cacheTtl:\s*["']?1h\b/m.test(fs.readFileSync(path.join(d, 'agents', n + '.md'), 'utf8').split(/^---\s*$/m)[1]); } catch { return false; } });
+}
 function preToolUse(input, now = Date.now()) {
-  const i = input.tool_input || {}, cmd = String(i.command || ''); if (!input.agent_id || i.run_in_background || !pureWait(cmd)) return null;
+  const i = input.tool_input || {}, cmd = String(i.command || ''); if (!input.agent_id || i.run_in_background || !pureWait(cmd) || hourCache(input)) return null;
   let s; try { s = JSON.parse(fs.readFileSync(path.join(kr.SESS, key(input) + '.wait'), 'utf8')); } catch { return null; }
   if (now - s.to > 1500 || now - s.from + waitGuess(cmd, i.timeout) <= 280000) return null;
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `[kr] Not run: this message has waited ${Math.round((now - s.from) / 1000)} s already, and this wait would take it past 5 minutes, when your prompt cache expires. Nothing is wrong. Send the same command again in your next message.` } };
@@ -98,7 +107,7 @@ function preToolUse(input, now = Date.now()) {
 
 function postToolUse(input, now) {
   const res = trimResult(input); let note = null;
-  try { if (input.agent_id && input.tool_name !== 'Read') note = waitNote(key(input), String((input.tool_input && input.tool_input.command) || ''), input.duration_ms, now); } catch { /* a note is optional */ }
+  try { if (input.agent_id && input.tool_name !== 'Read' && !hourCache(input)) note = waitNote(key(input), String((input.tool_input && input.tool_input.command) || ''), input.duration_ms, now); } catch { /* a note is optional */ }
   if (!note) return res;
   return { hookSpecificOutput: { hookEventName: 'PostToolUse', ...(res && res.hookSpecificOutput), additionalContext: note } };
 }
@@ -195,6 +204,13 @@ if (process.argv[2] === '--test') {
   assert.strictEqual(pre('sleep 170', T + 175000), null, 'in a new message it runs'); assert.strictEqual(pre('npm test; sleep 170', T + 170100), null, 'real work is never stopped');
   assert.strictEqual(pre('sleep 170', T + 170100, { run_in_background: true }), null, 'nor a background command');
   assert.strictEqual(preToolUse({ session_id: 's5', tool_name: 'Bash', tool_input: { command: 'sleep 900' } }, T + 170100), null, 'nor anything in the main session');
+  const conf = path.join(process.env.KR_STATE, 'conf'), env = { ...process.env }; fs.mkdirSync(path.join(conf, 'agents'), { recursive: true }); process.env.CLAUDE_CONFIG_DIR = conf; delete process.env.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL; delete process.env.FORCE_PROMPT_CACHING_5M;
+  fs.writeFileSync(path.join(conf, 'agents', 'slow.md'), '---\nname: slow\nexperimental:\n  cacheTtl: 1h\n---\nWait.'); fs.writeFileSync(path.join(conf, 'agents', 'fast.md'), '---\nname: fast\n---\n  cacheTtl: 1h is only mentioned here\n---');
+  waitNote('s6.sub', 'sleep 170', 170000, T + 170000);
+  const as = (agent_type) => preToolUse({ session_id: 's6', agent_id: 'sub', agent_type, tool_name: 'Bash', tool_input: { command: 'sleep 170', timeout: 178000 } }, T + 170100);
+  assert.strictEqual(as('slow'), null, 'an agent with an hour-long cache may wait'); assert(as('fast') && as('none') && as('../x') && as(undefined), 'any other agent is still stopped');
+  fs.writeFileSync(path.join(conf, 'settings.json'), '{"subagentPromptCacheTtl":"1h"}'); assert.strictEqual(as('fast'), null, 'the setting for all agents counts too');
+  for (const k of ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL', 'FORCE_PROMPT_CACHING_5M']) if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];
   sessionStart({ session_id: 's1', source: 'compact' });
   assert.strictEqual(call('cat a.cpp', file), null, 'after a compact the memory is gone');
   fs.rmSync(process.env.KR_STATE, { recursive: true, force: true });

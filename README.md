@@ -62,9 +62,13 @@ Put `KR_OFF=1` in front of a command to get its full output.
 
 The `state` folder holds saved command output, so leave it out if you share your copy. Run `--undo` before you move the folder.
 
-If your agents mostly sit through very long single commands, also look at Claude Code's own
-[one-hour cache setting](https://code.claude.com/docs/en/prompt-caching), `subagentPromptCacheTtl`. Writing to that cache costs more, so check
-your audit before and after.
+**For agents that spend the whole job waiting,** add Claude Code's own [one-hour cache](https://code.claude.com/docs/en/prompt-caching) to
+that one agent. Writing to it costs more, so keep it off your other agents. The hook sees the setting and lets that agent wait:
+
+```yaml
+experimental:
+  cacheTtl: 1h
+```
 
 The idea of trimming terminal output comes from [rtk](https://github.com/rtk-ai/rtk); no code from it is used. Not made or endorsed by
 Anthropic. MIT licence.
