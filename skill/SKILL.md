@@ -28,6 +28,8 @@ Every command runs exactly as you wrote it. Afterwards the hook trims what comes
 - **Long output from builds and scripts** keeps its head, its tail and the lines that look like errors. `kr show <id>` opens the rest.
 - **File contents and lists of files are never squeezed**, also through ssh, docker or `bash -c`. Only repeats are folded, and lines over 400 characters are cut with a marker. grep's path is said once above its matches.
 - **Need the full text again?** Bash: `KR_OFF=1 <command>`. PowerShell: `$env:KR_OFF=1; <command>`.
+- **A command failed because a file is not there:** a `[kr] no file …` line names the file with that name, or what the folder holds. Use that path
+  instead of searching for it. Not for commands on another computer (ssh, docker).
 - **After a compact, clear or resume** the hook forgets what the session saw. Each subagent has its own memory.
 - **A subagent that waits** gets one line about its 5-minute cache. A `sleep` that would pass 5 minutes is stopped with "[kr] Not run": send the same command again in the next message.
 
