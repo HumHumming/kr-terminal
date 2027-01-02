@@ -111,8 +111,8 @@ function missing(f, e) {
   if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') return `${f}: ${e.code || e.message}`;
   let d = path.dirname(path.resolve(f)); const base = path.basename(f), direct = fs.existsSync(d); while (!fs.existsSync(d)) d = path.dirname(d);
   const all = fs.readdirSync(d), stem = (x) => x.toLowerCase().replace(/\.\w+$/, ''), near = direct ? all.filter((x) => x.toLowerCase() === base.toLowerCase() || stem(x) === stem(base) || (stem(base).length > 3 && stem(x).includes(stem(base)))).slice(0, 5) : [];
-  let else_ = []; if (!near.length && /\w/.test(base)) { try { else_ = listFiles(['-g', `**/${base.replace(/[[\]{}*?]/g, '?')}`], true).slice(0, 5); } catch { /* no search tool */ } }
-  return `no file ${f}. ${near.length ? `In that folder: ${near.join('  ')}` : else_.length ? `Same name here: ${else_.join('  ')}` : direct ? `Its folder holds: ${all.slice(0, 12).join('  ')}${all.length > 12 ? '  …' : ''}` : `The path is right up to ${d.replace(/\\/g, '/')}. In it: ${all.slice(0, 12).join('  ')}${all.length > 12 ? '  …' : ''}`}`;
+  let else_ = []; if (!near.some((x) => stem(x) === stem(base)) && /\w/.test(base)) { try { else_ = listFiles(['-g', `**/${base.replace(/[[\]{}*?]/g, '?')}`], true).slice(0, 5); } catch { /* no search tool */ } }
+  return `no file ${f}. ${near.length ? `In that folder: ${near.join('  ')}${else_.length ? `. Same name here: ${else_.join('  ')}` : ''}` : else_.length ? `Same name here: ${else_.join('  ')}` : direct ? `Its folder holds: ${all.slice(0, 12).join('  ')}${all.length > 12 ? '  …' : ''}` : `The path is right up to ${d.replace(/\\/g, '/')}. In it: ${all.slice(0, 12).join('  ')}${all.length > 12 ? '  …' : ''}`}`;
 }
 const load = (f) => { const l = readText(f).replace(/\r\n/g, '\n').split('\n'); if (l.length > 1 && l[l.length - 1] === '') l.pop(); return l; };
 const RANGE = /^(-\d+|last:\d+|\d+([-:,](\d+|\$|end)?)?)$/;
@@ -712,4 +712,4 @@ if (require.main === module) {
     else Promise.resolve(table[cmd](args)).catch(fail);
   } catch (e) { fail(e); }
 }
-module.exports = { blockAt, clean, collapse, squeeze, cut, parseRange, outline, filterText, guessKind, shape, saveLog, IMPORTANT, STATE, SESS, ledger };
+module.exports = { missing, blockAt, clean, collapse, squeeze, cut, parseRange, outline, filterText, guessKind, shape, saveLog, IMPORTANT, STATE, SESS, ledger };

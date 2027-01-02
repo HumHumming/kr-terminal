@@ -29,9 +29,9 @@ try {
   const now = () => JSON.parse(fs.readFileSync(S, 'utf8')), entries = () => Object.values(now().hooks).flat().flatMap((g) => g.hooks).filter((x) => x.args && !/theirs/.test(x.args[0])).map((x) => x.args[0]);
   assert.match(install(K, ['--dry-run']), /Nothing was changed/); assert.deepStrictEqual(now(), own); assert(!fs.existsSync(bin));
   // what the public version left: entries of another folder, one of a folder that is gone, a launcher without its executable bit
-  install(old); assert.strictEqual(entries().length, 3); { const s = now(); s.hooks.SessionStart.push({ matcher: 'compact', hooks: [hook(gone)] }); fs.writeFileSync(S, JSON.stringify(s)); } fs.writeFileSync(KR, `#!/bin/sh\nexec node "${old.replace(/\\/g, '/')}/src/kr.js" "$@"\n`); fs.chmodSync(KR, 0o644);
+  install(old); assert.strictEqual(entries().length, 4); { const s = now(); s.hooks.SessionStart.push({ matcher: 'compact', hooks: [hook(gone)] }); fs.writeFileSync(S, JSON.stringify(s)); } fs.writeFileSync(KR, `#!/bin/sh\nexec node "${old.replace(/\\/g, '/')}/src/kr.js" "$@"\n`); fs.chmodSync(KR, 0o644);
   for (let i = 0; i < 2; i++) install(K); const mine = K.replace(/\\/g, '/') + '/src/hook.js';
-  assert.deepStrictEqual(entries(), [mine, mine, mine], 'the new folder only'); assert.deepStrictEqual(now().hooks.PostToolUse[0], others.PostToolUse[0], 'other hooks stay, also one called src/hook.js'); if (linked) assert(fs.lstatSync(S).isSymbolicLink() && JSON.parse(fs.readFileSync(real, 'utf8')).hooks.PreToolUse, 'a linked settings file stays a link');
+  assert.deepStrictEqual(entries(), [mine, mine, mine, mine], 'the new folder only'); assert.deepStrictEqual(now().hooks.PostToolUse[0], others.PostToolUse[0], 'other hooks stay, also one called src/hook.js'); if (linked) assert(fs.lstatSync(S).isSymbolicLink() && JSON.parse(fs.readFileSync(real, 'utf8')).hooks.PreToolUse, 'a linked settings file stays a link');
   if (!WIN) { assert(fs.statSync(KR).mode & 0o100, 'the launcher can be run'); assert(!(fs.statSync(path.join(conf, 'skills/kr-terminal/SKILL.md')).mode & 0o111)); }
   // the launchers, with arguments that are hard to pass on
   const code = path.join(T, 'a.js'); fs.writeFileSync(code, 'const grüße = 1;\n'); const ok = (r, how) => assert(r.status === 0 && /grüße/.test(r.stdout), `${how}: ${r.error || ''}${r.stdout}${r.stderr}`);

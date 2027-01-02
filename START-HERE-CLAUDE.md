@@ -61,7 +61,7 @@ node install.js --dry-run            shows every change, makes none
 node install.js                      or: node install.js --no-guard
 ```
 
-Never with `sudo`. It adds three hook entries to `settings.json` in the Claude folder (two with `--no-guard`) and keeps every other hook and
+Never with `sudo`. It adds four hook entries to `settings.json` in the Claude folder (three with `--no-guard`) and keeps every other hook and
 setting. If that file was there, it makes a backup next to it first. It also writes the skill to `skills/kr-terminal/` and the `kr` command to
 `~/.local/bin`, on Windows to `bin` in the home folder (`kr`, `kr.cmd` and, where scripts are allowed, `kr.ps1`).
 

@@ -35,6 +35,7 @@ try {
   install(); const s = json(S); assert(s.hooks.PostToolUse.some((g) => g.hooks[0].command === 'echo mine') && s.model === 'opus', 'other settings stay');
   assert.strictEqual(fire(s, 'PostToolUse', 'Bash', cat, T), '', 'the first reading stays whole');
   const out = JSON.parse(fire(s, 'PostToolUse', 'Bash', cat, T)).hookSpecificOutput.updatedToolOutput.stdout; assert.match(out, /\[kr\] 60 lines/, 'the second is a note');
+  assert.match(fire(s, 'PostToolUseFailure', 'Bash', { tool_input: { command: 'cat own.j' }, error: 'Exit code 1\ncat: own.j: No such file or directory' }, T), /no file own\.j/, 'a missing path gets a hint');
   fire(s, 'SessionStart', '', { source: 'compact' }, T); assert.strictEqual(fire(s, 'PostToolUse', 'Bash', cat, T), '', 'after a compact it is shown again');
   fire(s, 'PreToolUse', 'Bash', { tool_input: { command: 'sleep 1' } }, T);
   assert(!fs.readFileSync(path.join(claude, 'skills', 'kr-terminal', 'SKILL.md'), 'utf8').includes('{{'), 'the skill has its folder filled in');

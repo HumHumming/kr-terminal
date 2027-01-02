@@ -3,7 +3,7 @@
 //   node install.js              installs (--no-guard leaves out the entry that can stop a subagent's long wait)
 //   node install.js --undo       removes everything this script added
 //   node install.js --project <repo>   puts kr into one repo instead, for Claude Code on the web (also with --dry-run and --undo)
-// It touches: settings.json (three hook entries, a backup copy first), skills/kr-terminal/SKILL.md, and small `kr` launchers.
+// It touches: settings.json (four hook entries, a backup copy first), skills/kr-terminal/SKILL.md, and small `kr` launchers.
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), { spawnSync } = require('child_process');
 const at = process.argv.indexOf('--project'), repo = at > 0 && path.resolve(process.argv[at + 1] || '');
@@ -31,6 +31,7 @@ for (const ev of Object.keys(h)) { // take out our own entries, leave every othe
 if (!undo) {
   const add = (ev, g) => (h[ev] = h[ev] || []).push(g);
   add('PostToolUse', { matcher: 'Bash|PowerShell|Read', ...entry() });
+  add('PostToolUseFailure', { matcher: 'Bash|PowerShell', ...entry() });
   add('SessionStart', { matcher: (repo ? 'startup|' : '') + 'compact|clear|resume', ...entry() });
   if (guard) add('PreToolUse', { matcher: 'Bash', ...entry({ if: 'Bash(sleep *)' }) });
 }

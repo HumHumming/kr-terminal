@@ -7,7 +7,8 @@
 //   4. a subagent that waits is told once to keep its waits under 5 minutes, because its cache expires then (at most 3 notes).
 // Escape hatch: a command containing KR_OFF runs untouched.
 //   5. with a PreToolUse entry in the settings (not switched on by default): a subagent's wait that would push one message past 5 minutes is not run.
-// Events: PreToolUse (Bash|PowerShell: only 5), PostToolUse (Bash|PowerShell: trim; Read: only remember), SessionStart (compact/clear/resume: forget).
+//   6. a command that failed on a path that is not there: names the file with that name, or what the folder holds.
+// Events: PreToolUse (Bash|PowerShell: only 5), PostToolUseFailure (Bash|PowerShell: only 6), PostToolUse (Bash|PowerShell: trim; Read: only remember), SessionStart (compact/clear/resume: forget).
 // Test: node hook.js --test
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
@@ -198,6 +199,19 @@ function postToolUse(input, now) {
   return { hookSpecificOutput: { hookEventName: 'PostToolUse', ...(res && res.hookSpecificOutput), additionalContext: note } };
 }
 
+// "No such file": what is there instead, so that no second command has to go and look. At most two paths; nothing when the command ran on another
+// computer, or when not even the folder above the missing one is there.
+const FAR = /\b(ssh|docker|podman|kubectl|wsl|adb)\b/;
+const MISSED = [/Cannot find path '([^'\n]+)'/g, /(?:access|open|stat|opening) '([^'\n]+)'/g, /^(?:cat|ls|head|tail|wc|grep|sed|diff|sort|stat|nl|bash|sh|\/\S*sh)(?:: line \d+)?: (?:can't read |cd: )?([^'\n]+?): No such file or directory/gm, /^rg: ([^\n]+?): (?:IO error for operation on [^\n]*)?[^\n]*\(os error [23]\)/gm];
+function hint(input) {
+  const cmd = String((input.tool_input || {}).command || ''), err = String(input.error || ''), was = process.cwd(); if (input.is_interrupt || FAR.test(cmd)) return null;
+  const real = (p) => process.platform === 'win32' ? p.replace(/^\/([a-z])(?=\/)/i, '$1:') : p, seen = new Set(MISSED.flatMap((re) => [...err.matchAll(re)].map((m) => real(m[1])))), notes = [];
+  try {
+    if (input.cwd) process.chdir(input.cwd); const cd = /^\s*(?:cd|Set-Location)\s+(?:"([^"$]+)"|'([^']+)'|([^\s"'$;&|]+))\s*(?:&&|;|\n)/.exec(cmd); if (cd) process.chdir(real(cd[1] || cd[2] || cd[3]));
+    for (const p of [...seen].filter((x) => !/[*?$]/.test(x) && !fs.existsSync(x) && fs.existsSync(path.resolve(x, '../..'))).slice(0, 2)) notes.push('[kr] ' + kr.cut(kr.missing(p, { code: 'ENOENT' })));
+  } catch { /* the folder itself is not there */ } finally { process.chdir(was); }
+  return notes.length ? { hookSpecificOutput: { hookEventName: 'PostToolUseFailure', additionalContext: notes.join('\n') } } : null;
+}
 function trimResult(input) {
   if (!input.session_id) return null; // whose memory would it be?
   const r = input.tool_response, k = key(input), i = input.tool_input || {}, name = label(input.tool_name, i);
@@ -342,6 +356,14 @@ if (process.argv[2] === '--test') {
   assert.strictEqual(as('slow'), null, 'an agent with an hour-long cache may wait'); assert(as('fast') && as('none') && as('../x') && as(undefined), 'any other agent is still stopped');
   fs.writeFileSync(path.join(conf, 'settings.json'), '{"subagentPromptCacheTtl":"1h"}'); assert.strictEqual(as('fast'), null, 'the setting for all agents counts too');
   for (const k of ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL', 'FORCE_PROMPT_CACHING_5M']) if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];
+  const D = path.join(process.env.KR_STATE, 'proj'); fs.mkdirSync(path.join(D, 'app', 'Models'), { recursive: true }); fs.writeFileSync(path.join(D, 'app', 'Models', 'Lamp.php'), 'x'); const here = process.cwd();
+  const miss = (command, error, top) => { const r = hint({ cwd: D, tool_name: 'Bash', tool_input: { command }, error, ...top }); return r && r.hookSpecificOutput.additionalContext; };
+  assert.match(miss('cat app/Models/lamps.php app/Models/Lamp', "Exit code 1\ncat: app/Models/lamps.php: No such file or directory\ncat: app/Models/Lamp: No such file or directory"), /no file app\/Models\/lamps\.php\. Its folder holds: Lamp\.php\n.*In that folder: Lamp\.php$/, 'a near name');
+  assert.match(miss('cat app/Lamp.php', 'Exit code 1\ncat: app/Lamp.php: No such file or directory'), /Lamp\.php\. (Same name here: app\/Models\/Lamp\.php|Its folder holds: Models)/, 'the same name elsewhere, where ripgrep is there');
+  assert.match(miss('cd app && ls Model', "Exit code 2\nls: cannot access 'Model': No such file or directory"), /In that folder: Models/, 'after a cd'); assert.match(miss('Get-Content x', `Exit code 1\nGet-Content: Cannot find path '${path.join(D, 'app', 'x')}' because it does not exist.`), /Its folder holds: Models/, 'PowerShell');
+  assert.match(miss('sed -n 1,5p app/Model/Lamp.php', "Exit code 2\nsed: can't read app/Model/Lamp.php: No such file or directory"), /Same name here|right up to .*In it: Models/, 'a wrong folder');
+  for (const [c, e, t] of [['ssh box cat a', 'Exit code 1\ncat: a: No such file or directory'], ['cat a', 'Exit code 1\ncat: a: No such file or directory', { is_interrupt: true }], ['ls *.x', "Exit code 2\nls: cannot access '*.x': No such file or directory"], ['cat /no/such/place/a', 'Exit code 1\ncat: /no/such/place/a: No such file or directory'], ['npm test', 'Exit code 1\n1 failed'], ['cat a', undefined], ['cat app/Models/Lamp.php', 'Exit code 1\ncat: app/Models/Lamp.php: No such file or directory']]) assert.strictEqual(miss(c, e, t), null, 'no hint: ' + c);
+  assert.strictEqual(process.cwd(), here, 'the folder is as before');
   sessionStart({ session_id: 's1', source: 'compact' });
   assert.strictEqual(call('cat a.cpp', file), null, 'after a compact the memory is gone');
   fs.rmSync(process.env.KR_STATE, { recursive: true, force: true });
@@ -354,8 +376,8 @@ if (process.argv[2] === '--test') {
       const input = JSON.parse(data);
       if (input.hook_event_name === 'SessionStart') sessionStart(input);
       else if (input.hook_event_name === 'PreToolUse') { const no = preToolUse(input); if (no) process.stdout.write(JSON.stringify(no)); }
-      else { const res = postToolUse(input); if (res) process.stdout.write(JSON.stringify(res)); }
+      else { const res = input.hook_event_name === 'PostToolUseFailure' ? hint(input) : postToolUse(input); if (res) process.stdout.write(JSON.stringify(res)); }
     } catch { /* never break a tool call */ }
   });
 }
-module.exports = { postToolUse, sessionStart, fold, group, quiet, waitNote, preToolUse };
+module.exports = { postToolUse, sessionStart, fold, group, quiet, waitNote, preToolUse, hint };

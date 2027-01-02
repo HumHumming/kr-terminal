@@ -136,7 +136,8 @@ refused pushes and connection errors always show.
 - It doesn't make Claude read less code. Most terminal output is code Claude asked for.
 - It doesn't watch the main session's waits. With an API key that cache lives 5 minutes too, unless you
   [choose an hour](https://code.claude.com/docs/en/prompt-caching#choose-the-ttl-yourself).
-- It doesn't shorten the output of commands that failed: Claude Code doesn't give those to this hook.
+- It doesn't shorten the output of commands that failed: Claude Code doesn't let a hook change those. It only adds a line when a path was not
+  there: which file has that name, or what the folder holds.
 - It doesn't change your commands or approve anything for you.
 - `kr def` reads brackets, it is not a compiler. Where it has to guess the end of a function, it says so.
 
