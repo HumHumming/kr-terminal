@@ -4,7 +4,7 @@
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn, spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..'), AT_ONCE = 3, LIMIT = 300000, WIN = process.platform === 'win32';
 const TESTS = {
-  hook: ['src/hook.js', '--test'], kr: ['tools/selftest.js'], blocks: ['tools/blocks-test.js'], find: ['tools/findtest.js'], port: ['tools/porttest.js'], cloud: ['tools/cloudtest.js'], install: ['tools/install-test.js'],
+  hook: ['src/hook.js', '--test'], kr: ['tools/selftest.js'], blocks: ['tools/blocks-test.js'], map: ['tools/map-test.js'], find: ['tools/findtest.js'], port: ['tools/porttest.js'], cloud: ['tools/cloudtest.js'], install: ['tools/install-test.js'],
   audit: ['src/audit.js', '--test'],
 };
 if (fs.existsSync(path.join(ROOT, 'tools/break.js'))) TESTS.break = ['tools/break.js'];

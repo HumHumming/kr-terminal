@@ -6,8 +6,9 @@ A hook and a `kr` command for [Claude Code](https://code.claude.com/docs). It do
    whole conversation again, and nothing on the screen says so. The hook stops such a wait in time and lets Claude send it again.
 2. **It shortens what Claude reads back.** Lines Claude already saw become a one-line note. Very long build output keeps its start, its
    end and its error lines; the rest opens with `kr show`. Files and lists of files stay whole.
-3. **It gives Claude better lookups.** `kr def save` prints a function and everywhere it is used, in one call instead of three. It looks in
-   the files the moment you ask, so there is no index to build or keep up to date.
+3. **It gives Claude better lookups.** `kr def save` prints a function and everywhere it is used, in one call instead of three. `kr map`
+   shows how a whole project hangs together on one screen, and `kr map --changed` what your change can break. Both look at the files the
+   moment you ask, so there is nothing to build first or keep up to date.
 
 Everything runs on your computer. No packages, no network code, no telemetry.
 
@@ -23,7 +24,7 @@ of kr answers one of them:
 |---|---|
 | **The bookmark is lost.** An agent waits too long, the cache expires, and the whole book is paid for at full price | The hook stops the wait in time. `kr wait` waits for a file or a word, and comes back before that happens |
 | **The same page is in the book twice.** Text that is printed again is carried along in every later step | The hook puts a one-line note in its place |
-| **Too many trips to the shelf.** Search, open, search again: every step sends the book once more | `kr def`, `kr read` and `kr log` answer in one step |
+| **Too many trips to the shelf.** Search, open, search again: every step sends the book once more | `kr map`, `kr def`, `kr read` and `kr log` answer in one step |
 
 Three rules hold everywhere:
 
@@ -129,7 +130,11 @@ Claude learns them from the skill that is installed with it. You can use them to
 
 | Command | What you get |
 |---|---|
+| `kr map [folder]` | How a project hangs together: its parts, which part uses which, and the functions most files depend on |
+| `kr map <file>` | What one file uses, and who uses it |
+| `kr map --changed` | What you changed since the last commit, who uses that, which tests reach it, and what is gone but still used |
 | `kr def <name>` | A function or class, and everywhere it is used |
+| `kr def <name> --up 2` | The same, and who uses those users, step by step; tests are listed apart |
 | `kr read <file> 10-40 80-95` | Several parts of one or more files |
 | `kr outline <file>` | Functions, classes, routes, tests and headings with line numbers |
 | `kr grep <pattern> --body` | Matches with the whole function around them |
@@ -144,7 +149,8 @@ Claude learns them from the skill that is installed with it. You can use them to
 `kr help` lists the rest. Put `KR_OFF=1` in front of any command to get its output untouched (PowerShell: `$env:KR_OFF=1; <command>`).
 
 **Laravel and PHP.** `kr def User::active` finds `scopeActive`, `kr def full_name` finds the accessor, and a route is shown with the
-groups around it. `vendor/` is skipped unless you name it. `kr log storage/logs/laravel.log` gives each exception once, with the first
+groups around it. `kr map` follows controllers, routes, Blade views and
+Inertia pages with their Vue components. `vendor/` is skipped unless you name it. `kr log storage/logs/laravel.log` gives each exception once, with the first
 line of your own code in its trace. It only reads files and never runs artisan. Tested on invented samples, not on a real project yet.
 
 **Servers over ssh.** `ssh host "cat app.log" | kr log -` reads a log from a server; nothing is installed there. Laravel, PHP `error_log`
@@ -180,14 +186,21 @@ command that showed it. There is one such memory per session and per subagent. A
 together, in the same order, in one earlier output. When the conversation is compacted or cleared, the memory is emptied too, because
 Claude no longer has those lines.
 
-**How it finds code.** No index, no database, no background process. `kr def` searches the files at that moment, with ripgrep or with its
-own search, then counts brackets to find where the function begins and ends. So the answer always fits the files as they are now.
+**How it finds code.** No database, no background process. `kr def` searches the files at that moment, with ripgrep or with its own search,
+then counts brackets to find where the function begins and ends. So the answer always fits the files as they are now.
+
+**How the map stays right.** `kr map` notes for each file which names it defines and which it uses. Each time you ask, it looks at every
+file's size and time and reads the changed ones again, so you never have to refresh it. It links a use to a definition by name, and only
+where that can be: in JavaScript and Python the file must be imported, in C and C++ included, and a name that several files define is left
+out. In a C++ project of 207 files and 90,000 lines the first look took 1.3 seconds, later ones 0.2, and the map is about 900 tokens. We
+checked it there against a plain word search, for 1,311 longer names that are defined once: no wrong place, and 3 of 1,603 files missing.
 
 | Part | Its job |
 |---|---|
 | `src/hook.js` | Runs before a wait and after every terminal command: everything in the drawing |
 | `src/kr.js` | The `kr` command |
 | `src/blocks.js` | Where a function or class begins and ends |
+| `src/map.js` | `kr map`: who uses what, across the whole project |
 | `src/find.js` | The search for computers without ripgrep |
 | `src/logs.js` | Server logs: Laravel, PHP, Apache, nginx, LiteSpeed |
 | `src/audit.js`, `src/bill.js` | `kr audit`: adds up what your own sessions cost |
@@ -206,6 +219,8 @@ It is plain JavaScript for Node, without packages and without a build step: what
 - It doesn't shorten the output of commands that failed: Claude Code doesn't let a hook change those. It only adds a line when a path was not
   there: which file has that name, or what the folder holds.
 - It doesn't change your commands or approve anything for you.
+- `kr map` goes by names, not by types. It can't see a call that is put together while the program runs, and it leaves out what is not clear. For
+  certainty about one name, `kr def` lists every place where the word stands.
 - `kr def` reads brackets, it is not a compiler. Where it has to guess the end of a function, it says so.
 
 **Your data.** The `state` folder next to the code holds saved output as plain text. All that your commands print can be in it,

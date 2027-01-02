@@ -1,6 +1,6 @@
 ---
 name: kr-terminal
-description: The kr terminal commands (def, read, outline, grep, calls, log, run, cache, wait, show) that give the same facts in fewer tokens, and the hook that folds lines a session already saw. Use whenever you read code or files from the terminal, search a codebase, read a log (Laravel, PHP, web server, game, build), run builds, tests, ssh, git, ffmpeg or scripts with long output, wait for a file or a lock, or see a "[kr]" note in a command's output.
+description: The kr terminal commands (map, def, read, outline, grep, calls, log, run, cache, wait, show) that give the same facts in fewer tokens, and the hook that folds lines a session already saw. Use whenever you read code or files from the terminal, search a codebase, read a log (Laravel, PHP, web server, game, build), run builds, tests, ssh, git, ffmpeg or scripts with long output, wait for a file or a lock, or see a "[kr]" note in a command's output.
 ---
 
 # kr terminal
@@ -13,6 +13,7 @@ Home: `{{HOME}}`
 |---|---|
 | `grep -rn name`, then `sed -n` on the hit, then `grep` for its users | `kr def name src` (all three in one call) |
 | `grep -n` when you will open the match anyway | `kr grep pattern src --body` |
+| Ten files opened to see how a project is built | `kr map`, then `kr def` on what matters |
 | Several `sed -n a,bp` calls, one per message | `kr read a.js 10-40 80-95 b.cpp 5-60` |
 | One small lookup per message | All lookups that don't depend on each other in the same message |
 
@@ -40,6 +41,9 @@ Every command runs exactly as you wrote it. Afterwards the hook trims what comes
 | Command | Use it instead of |
 |---|---|
 | `kr def <name>[,<name>] [paths] [-g "*.cpp"]` | grep, then read, then grep again. The whole function or class, then every other place the name is used. `Class::name` gives only that one; `User::active` finds `scopeActive`. Skips `vendor/` and `node_modules/` unless the path names them. |
+| `kr map [folder]` | Opening file after file to learn a project. Its parts, which part uses which, the functions most files depend on. Always as the files are now; nothing to refresh. `kr map <file>`: what it uses and who uses it. |
+| `kr map --changed[=<commit>]` | `git diff`, then a search per function. What you changed, who uses it, which tests reach it, what is gone but still used. Run it before you say a change is done. |
+| `kr def <name> --up 2` | Searching for the callers, then for their callers. Tests are listed apart. Links go by name: an unclear name is left out. |
 | `kr calls <name> [paths]` | A script to list what is passed to a function. |
 | `kr outline <file>` | Reading a whole file to find a function. Functions, classes, routes, tests and headings, with first and last line. |
 | `kr strings <file\|folder>` | Collecting the texts in code, with their lines. |

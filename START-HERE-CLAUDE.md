@@ -9,7 +9,7 @@ This is code from someone else, and a hook runs on every terminal call. Read the
 
 - `install.js`: what it changes
 - `src/hook.js`: what runs on every call, and `src/cloud.js`: the same for Claude Code on the web
-- `src/kr.js`: the commands, with `src/find.js` (search), `src/blocks.js` (where a function starts and ends), `src/logs.js` (server logs),
+- `src/kr.js`: the commands, with `src/map.js` (who uses what), `src/find.js` (search), `src/blocks.js` (where a function starts and ends), `src/logs.js` (server logs),
   `src/limit.js` (stops a search pattern that never ends) and `src/sys.js` (what differs between systems)
 - `src/audit.js` and `src/bill.js`: the cost report
 - `skill/SKILL.md`: what future sessions are told

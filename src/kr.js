@@ -299,10 +299,27 @@ const aliases = (n) => { const c = camel(n), C = c[0].toUpperCase() + c.slice(1)
 
 // def: where a name is defined, with the whole body, and where it is used. One call instead of grep, read, grep. Several names: kr def a,b,c
 function cmdDef(args) {
+  const u = args.indexOf('--up'), deep = u < 0 ? 0 : Math.min(5, +args[u + 1] || 2); if (u >= 0) args = args.filter((a, i) => i !== u && !(i === u + 1 && /^\d+$/.test(a)));
   const { flags, where } = splitArgs(args.slice(1)), names = (args[0] || '').split(/,(?=[\w$~:#])/).filter(Boolean), skip = leaveOut(where), res = []; if (!names.length) throw new Error('usage: kr def <name>[,<name>...] [paths] [-g "*.cpp"]');
   let found = 0; for (const name of names) { if (names.length > 1) res.push(`${res.length ? '\n' : ''}[kr] == ${name}`); if (oneDef(name, flags, where, skip, res, Math.max(2, Math.ceil(6 / names.length)))) found++; }
+  if (deep && found) for (const name of names) { const m = require('./map.js'), { by } = mapOf(where, flags), parts = name.split(/::|->|[.:\\]/).filter(Boolean), last = parts.pop(), own = parts.pop(), all = by.get(last.replace(/^[$#]/, '')) || [], own_ = own ? all.filter((x) => x.d[1] === own) : all, r = m.up(by, own_.length ? own_ : all, deep);
+    res.push(`[kr] who uses ${name}, ${deep} steps up (by name):${r.lines.length ? '' : ' nobody outside the tests'}`, ...r.lines); if (r.tests.length) res.push(`  tests: ${r.tests.slice(0, 15).join('   ')}${r.tests.length > 15 ? `   +${r.tests.length - 15}` : ''}`); }
   if (skip.note) res.push(skip.note); if (found < names.length) process.exitCode = 1;
   out(res.join('\n'), 'def', 0);
+}
+// map: how the project hangs together; one file and its neighbours; or what a change reaches. See map.js.
+function mapOf(where, flags = []) {
+  const m = require('./map.js'), skip = leaveOut(where), files = (where.length ? where : ['.']).flatMap((p) => fs.statSync(p).isDirectory() ? listFiles([...flags, ...skip.flags, '--', p]) : [p]), ix = m.index([...new Set(files.map((f) => f.replace(/^\.\//, '')))].sort(), STATE); return { m, ix, by: m.link(ix), skip };
+}
+function cmdMap(args) {
+  const c = args.findIndex((a) => /^--changed(=|$)/.test(a)), ref = c < 0 ? null : args[c].split('=')[1] || 'HEAD'; if (ref && !/^[\w][\w./~^@{}-]*$/.test(ref)) throw new Error('usage: kr map --changed[=<commit or branch>] [folder]');
+  const { flags, where } = splitArgs(args.filter((a, i) => i !== c)), t = Date.now(); for (const p of where) if (!fs.existsSync(p)) throw new Error(missing(p, { code: 'ENOENT' }));
+  const file = !ref && where.length === 1 && fs.statSync(where[0]).isFile() ? where[0].replace(/\\/g, '/').replace(/^\.\//, '') : null; if (file && !blocks().family(file)) throw new Error(`kr map cannot read ${file}: no code it knows`);
+  const inside = file && path.isAbsolute(file) ? path.relative('.', file).replace(/\\/g, '/') : file, { m, ix, by, skip } = mapOf(ref || (file && !inside.startsWith('..')) ? [] : file ? [path.dirname(file)] : where, flags);
+  if (!ix.files.length) { out('[kr] no code files here that kr can read', 'map', 0); process.exitCode = 1; return; }
+  const res = ref ? m.changed(ix, by, ref, where) : file ? m.oneFile(ix, by, inside.startsWith('..') ? file : inside) : m.overview(ix, by);
+  res.push('', `[kr] links go by name, not by a compiler. ${ix.again ? `${ix.again} files read` : 'No file changed since the last look'}, ${((Date.now() - t) / 1000).toFixed(1)} s.${ix.left ? ` ${ix.left} files more than it reads: name a folder.` : ''}${ix.big ? ` ${ix.big} files too large.` : ''}${file || ref ? '' : ' Next: kr map <file>, kr def <name> --up 2, kr map --changed'}`); if (skip.note) res.push(skip.note);
+  out(res.map((l) => cut(l, 500)).join('\n'), 'map', 0);
 }
 function oneDef(name, flags, where, skip, res, most) {
   const at = where.length ? where : ['.'], parts = name.split(/::|->|[.:\\]/).filter(Boolean), last = (parts.pop() || name).replace(/^[$#]/, ''), owner = (parts.pop() || '').replace(/^\$/, ''), search = (n) => rgLines([...flags, ...skip.flags, '-e', word(n), '--', ...at]);
@@ -679,6 +696,9 @@ function cmdReset(args) {
 
 const HELP = `kr: terminal commands that give the same facts in fewer tokens.
   kr def <name>[,<name>] [paths]                 the whole definition + every place it is used (instead of grep, read, grep)
+  kr def <name> --up 2                           the same, and who uses its users; tests apart
+  kr map [folder|file]                           how a project hangs together: parts, what uses what, the most used names; or one file's neighbours
+  kr map --changed[=<commit>]                    what you changed, who uses it, which tests reach it, what is gone but still used
   kr read <file> [120-180|-40]... [<file> ...]   numbered lines, long lines cut; several files and ranges in one call; big files: outline + top (--full, --raw)
   kr calls <name> [paths]                        every call of a function with its arguments, one line each
   kr outline <file>...                           functions, classes, routes, tests, headings with first and last line (read only what you need next)
@@ -702,8 +722,8 @@ function tidyPaths(a) {
   for (let i = 0; i < a.length; i++) { let hit = a[i].length > 1 && a[i][0] !== '-' ? real(a[i]) : null; if (!hit && a[i][0] !== '-') for (let j = i + 1; j < a.length && j < i + 6 && a[j][0] !== '-'; j++) { const t = a.slice(i, j + 1).join(' '); hit = /[\\/]/.test(t) && real(t); if (hit) { i = j; break; } } res.push(hit || a[i]); }
   return res;
 }
-const first = /^(read|outline|at|log|wait|strings)$/.test(cmd) ? 0 : /^(def|calls|grep)$/.test(cmd) ? 1 : Infinity, args = require.main === module ? [...given.slice(0, first).map((a) => sys().unmsys(a)), ...tidyPaths(given.slice(first))] : given;
-const table = { strings: cmdStrings, def: cmdDef, calls: cmdCalls, at: cmdAt, cache: cmdCache, wait: cmdWait, read: cmdRead, outline: cmdOutline, grep: cmdGrep, log: cmdLog, run: cmdRun, filter: cmdFilter, show: cmdShow, gain: cmdGain, reset: cmdReset, audit: (a) => require('./audit.js').main(a) }; // audit loads only when asked: the hook requires this file on every call
+const first = /^(read|outline|at|log|wait|strings|map)$/.test(cmd) ? 0 : /^(def|calls|grep)$/.test(cmd) ? 1 : Infinity, args = require.main === module ? [...given.slice(0, first).map((a) => sys().unmsys(a)), ...tidyPaths(given.slice(first))] : given;
+const table = { map: cmdMap, strings: cmdStrings, def: cmdDef, calls: cmdCalls, at: cmdAt, cache: cmdCache, wait: cmdWait, read: cmdRead, outline: cmdOutline, grep: cmdGrep, log: cmdLog, run: cmdRun, filter: cmdFilter, show: cmdShow, gain: cmdGain, reset: cmdReset, audit: (a) => require('./audit.js').main(a) }; // audit loads only when asked: the hook requires this file on every call
 const fail = (e) => { process.stderr.write(`[kr] ${e.message}\n`); process.exitCode = 2; };
 if (require.main === module) {
   process.stdout.on('error', (e) => { if (e.code === 'EPIPE' || e.code === 'EOF') process.exit(); throw e; }); // `kr grep x | head -3` closes the pipe early; Node 18 on Windows calls that EOF
