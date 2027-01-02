@@ -8,8 +8,8 @@ const PRICES = [[/fable-5-2|mythos-5-2/, 8, .025], [/fable-5-1|mythos-5-1/, 10, 
 const price = (model, ctx = 0) => { const p = PRICES.find(([re]) => re.test(model || '')) || [0, 4, .05]; const i = p[1] * (/haiku-5/.test(model || '') && ctx > 1e5 ? 5 : 1) / 1e6; return { in: i, read: i * p[2], w5: i * 1.25, w1h: i * 2, out: i * 5 }; };
 const parts = (c) => { const p = price(c[6], c[1] + c[2] + c[3] + c[4]); return { read: c[2] * p.read, write: c[1] * p.in + c[3] * p.w5 + c[4] * p.w1h, out: c[5] * p.out }; }; // c = [time, in, read, w5, w1h, out, model]
 const call = (t, u, model) => { const cc = u.cache_creation || {}, all = u.cache_creation_input_tokens || 0, w1h = Math.min(all, cc.ephemeral_1h_input_tokens || 0); return [t, u.input_tokens || 0, u.cache_read_input_tokens || 0, all - w1h, w1h, u.output_tokens || 0, model]; };
-const CPT = 2; // characters per token of terminal output and code (a measured median)
-const IDLE = 4.5 * 6e4; // a subagent's cache lives 5 minutes, a main session's an hour
+const CPT = 2; // characters per token of terminal output and code: median of 2,653 of our own results (work/chars_per_token.js)
+const IDLE = 4.5 * 6e4; // a subagent's cache lives 5 minutes, a main session's an hour (5 minutes with an API key)
 
 // Text the session was shown again: lines it already had since the last compact, in runs of 160+ chars.
 const norm = (l) => l.replace(/^[\s>]*(?:[\w./\\: -]+?[:-])?\d+(\t|→|: |[:-])/, '').trim();
@@ -20,6 +20,19 @@ function repeats() {
     for (const l of text.split('\n')) { const n = norm(l); if (n.length < 4) { if (rc) rc += l.length; continue; } const k = h(n); if (seen.has(k)) rc += l.length + 1; else { end(); seen.add(k); } }
     end(); return again;
   } };
+}
+
+// A ledger row that can be compared fairly: the same output, as it came and as it was shown. null for the others: kr log or kr read against a whole file nobody
+// may have read, or a kept test result that saved time, not text. Claude Code itself shows at most SHOWN characters of a command, so more than that was never saved.
+const SHOWN = 30000, FAIR = /^(hook|run|filter|cache-miss|grep)$/;
+const fair = (r) => (FAIR.test(r.kind) && r.before > 0 ? { before: Math.max(Math.min(r.before, SHOWN), Math.min(r.after || 0, r.before)), after: r.after || 0 } : null);
+// The hook's trims as a share of everything the terminal showed since the day of the first one. Needs the counts kr audit keeps; null without them.
+function hookShare(rows, cacheFile) {
+  const fs = require('fs'), path = require('path'); let cache, made; try { made = fs.statSync(cacheFile).mtimeMs; cache = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch { return null; }
+  const day = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, mine = rows.filter((r) => r.src === 'hook' && r.session && r.t <= made); if (!mine.length) return null;
+  const from = day(mine.reduce((t, r) => Math.min(t, r.t), Infinity)), ids = new Set(); let shown = 0, saved = 0; for (const [f, x] of Object.entries(cache)) { ids.add(path.basename(f.replace(/\\/g, '/'), '.jsonl')); for (const [d, t] of Object.entries((x.stats && x.stats.text) || {})) if (d >= from) shown += t[0]; }
+  for (const r of mine) { const [s, a] = String(r.session).split('.'), f = fair(r); if (f && ids.has(a ? `agent-${a}` : s)) saved += f.before - f.after; }
+  return shown ? { pct: (100 * saved / (shown + saved)).toFixed(1), saved, all: shown + saved, from, to: day(made) } : null;
 }
 
 const bucket = () => ({ calls: 0, ctx: 0, read: 0, write: 0, out: 0, cost: 0, saved: 0, trims: 0, shown: 0, again: 0, readShown: 0, readAgain: 0, compacts: 0, idle: 0 });
@@ -55,7 +68,7 @@ const COLS = ['calls', 'context per call', '$ list price', 're-sent', 'new conte
 const cells = (b, fmt) => [fmt(b.calls), b.calls ? fmt(b.ctx / b.calls) : '-', b.cost.toFixed(b.cost < 100 ? 2 : 0), pc(b.read, b.cost), pc(b.write, b.cost), pc(b.out, b.cost), pc(b.idle, b.cost), pc(b.again + b.readAgain, b.shown + b.readShown), share(b)];
 const NOTES = [
   '$ is what the calls would cost at list prices per model, not what a subscription pays. Compare the shares and the trend.',
-  '"cache died" is part of "new context": the whole conversation paid for again after a pause (over 5 minutes in a subagent, over an hour in a main session).',
+  '"cache died" is part of "new context": the whole conversation paid for again after a pause (over 5 minutes in a subagent; in a main session over an hour with a subscription, over 5 minutes with an API key).',
   '"terminal took off" is measured: each trimmed text, written once and re-read by every later call until the next compact, as a share of the bill without the terminal. Only the hook counts: kr log or kr read are compared with a whole file nobody may have read, so they are left out. Only trims recorded with a session count; - means none.',
   '"shown again" is terminal and file-reading output the session already had since its last compact. It should go down.',
   'Fewer calls from kr def or --body are not in "terminal took off": there is no way to see a call that never happened. Watch "calls" and "$".'];
@@ -64,6 +77,6 @@ function text(s, p, fmt) {
   const w = COLS.map((c) => c.length + 2);
   return ['The whole bill  (every model call, measured)', '  ' + ''.padEnd(13) + COLS.map((c, i) => c.padStart(w[i])).join(''),
     ...p.map(([n, b]) => '  ' + n.padEnd(13) + cells(b, fmt).map((c, i) => String(c).padStart(w[i])).join('')), ...NOTES.map((n) => '  ' + n),
-    ...(s.unplaced ? [`  ${fmt(s.unplaced / CPT)} trimmed tokens belong to no known session: not counted here.`] : [])].join('\n');
+    ...(s.unplaced ? [`  ${fmt(s.unplaced / CPT)} trimmed tokens belong to no known session (mostly tests while it was built): not counted here.`] : [])].join('\n');
 }
-module.exports = { CPT, price, call, parts, repeats, summary, sum, share, periods, cells, COLS, NOTES, text, pc };
+module.exports = { SHOWN, fair, hookShare, CPT, price, call, parts, repeats, summary, sum, share, periods, cells, COLS, NOTES, text, pc };

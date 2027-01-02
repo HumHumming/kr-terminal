@@ -1,0 +1,5 @@
+#!/bin/sh
+# Finds its folder by itself, also through a link to this file. readlink -f is missing on older Macs.
+f=$0
+while [ -L "$f" ]; do l=$(readlink "$f"); case $l in /*) f=$l ;; *) f=$(dirname "$f")/$l ;; esac; done
+exec node "$(dirname "$f")/../src/kr.js" "$@"

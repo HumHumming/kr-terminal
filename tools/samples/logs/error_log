@@ -1,0 +1,7 @@
+[04-Mar-2026 09:00:01 UTC] PHP Warning:  Undefined variable $lamp in /home/someone/public_html/old/page.php on line 12
+[04-Mar-2026 09:00:05 UTC] PHP Warning:  Undefined variable $lamp in /home/someone/public_html/old/page.php on line 12
+[04-Mar-2026 09:01:00 UTC] PHP Fatal error:  Uncaught TypeError: price(): Argument #1 must be of type float, string given in /home/someone/public_html/old/price.php:8
+Stack trace:
+#0 /home/someone/public_html/old/page.php(20): price('x')
+#1 {main}
+  thrown in /home/someone/public_html/old/price.php on line 8

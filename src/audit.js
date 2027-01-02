@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path'), os = require('os'), readline = require('readline');
 const bill = require('./bill.js');
 const CACHE_VERSION = 1; // raise when fileStats counts something new
-const STATE = process.env.KR_STATE || path.join(__dirname, '..', 'state');
+const STATE = require('./sys.js').stateDir(path.join(__dirname, '..'));
 const PROJECTS = process.env.KR_CLAUDE_PROJECTS || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
 
 const ls = (p) => { try { return fs.readdirSync(p); } catch { return []; } };

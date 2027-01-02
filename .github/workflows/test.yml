@@ -1,0 +1,77 @@
+# Every change is tested on Linux, Mac and Windows, with and without ripgrep. The tests need no secrets and no network.
+name: test
+on:
+  push:
+    branches: [main, 'test-*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, Node ${{ matrix.node }}, ${{ matrix.ripgrep }} ripgrep
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, macos-26-intel, windows-latest] # macos-latest is ARM
+        node: [18, 22, 24]
+        ripgrep: [with, without]
+        exclude:
+          - { os: macos-26-intel, ripgrep: with } # Homebrew has no ready-made ripgrep for Intel
+    defaults:
+      run:
+        shell: bash # Git Bash on Windows
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Get ripgrep
+        if: matrix.ripgrep == 'with'
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update -q && sudo apt-get install -yq ripgrep ;;
+            macOS) HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep ;;
+            Windows) choco install ripgrep -y --no-progress ;;
+          esac
+          rg --version
+      - name: Make sure there is no ripgrep
+        if: matrix.ripgrep == 'without'
+        run: if command -v rg; then exit 1; fi
+      - run: node tools/test-all.js
+
+  alpine:
+    name: Alpine, only sh, no ripgrep
+    runs-on: ubuntu-latest
+    container: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make sure there is no bash and no ripgrep
+        run: if command -v bash || command -v rg; then exit 1; fi
+      - run: node tools/test-all.js
+
+  web:
+    name: as in Claude Code on the web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -yq ripgrep
+      - name: Test as root, like a session there
+        run: sudo env -u SUDO_USER "PATH=$PATH" CLAUDE_CODE_REMOTE=true node tools/test-all.js
