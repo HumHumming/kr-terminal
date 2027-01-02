@@ -11,12 +11,35 @@ A hook and a `kr` command for [Claude Code](https://code.claude.com/docs). It do
 
 Everything runs on your computer. No packages, no network code, no telemetry.
 
+## The idea
+
+The model behind Claude Code remembers nothing between two steps. So at every step the whole conversation is sent again: your question,
+every file it opened, every line the terminal printed. A cache makes that cheap, as long as it is alive.
+
+Think of a reader who has to go through the whole book again before writing the next page. Three things make that expensive, and each part
+of kr answers one of them:
+
+| What costs you | What kr does |
+|---|---|
+| **The bookmark is lost.** An agent waits too long, the cache expires, and the whole book is paid for at full price | The hook stops the wait in time. `kr wait` waits for a file or a word, and comes back before that happens |
+| **The same page is in the book twice.** Text that is printed again is carried along in every later step | The hook puts a one-line note in its place |
+| **Too many trips to the shelf.** Search, open, search again: every step sends the book once more | `kr def`, `kr read` and `kr log` answer in one step |
+
+Three rules hold everywhere:
+
+- **Your command runs exactly as written.** kr only works on what comes back, so the permission prompt shows the real command.
+- **No line disappears silently.** Where lines were cut, a `[kr]` note says so, and how to see them. Only colours and progress redraws go
+  without a word.
+- **When in doubt, do nothing.** If the hook is not sure or fails, Claude gets the output as it was.
+
 ## Is it worth it for you?
 
 These are our own measurements, on our own past sessions, not a promise:
 
 - **Waiting agents:** in our two batches of agents that waited the most, lost caches were 20% and 39% of the cost at list prices.
   Replayed over the same sessions, the hook would have stopped waits worth up to 13%. If your agents don't wait, you save nothing here.
+- **With the hook on:** lost caches went from 18.5% of the cost over 30 days to 10.5%. That is from the first day and a half, with other
+  work in it and one agent on a one-hour cache, so take it as a sign, not as proof.
 - **Shorter output:** 4.1% fewer characters in 137 past sessions (16,314 terminal calls). 1.6 points of that are the ends of lines over
   400 characters, which are marked and can be opened. The other 95% was text Claude had not seen yet, and no hook should touch that.
 - **The price:** each terminal call takes about a tenth of a second longer, measured on one Windows PC.
@@ -130,6 +153,50 @@ whether the connection or the command failed.
 
 **Git.** Diffs, logs and lists of files stay whole. Long runs of line-ending warnings and progress lines become a count. Conflicts,
 refused pushes and connection errors always show.
+
+## How it works
+
+```
+ Claude sends a command
+        |
+        v
+ BEFORE   a subagent's wait that would outlive its cache?  ->  not run, "send it again in a new message"
+        |
+        v
+ the command runs, unchanged
+        |
+        v
+ AFTER    lines Claude already saw      ->  one note that names the earlier command
+          a very long build output      ->  start, end and error lines; the rest is saved for `kr show`
+          a path that is not there      ->  which file has that name
+          anything else                 ->  stays as it is
+        |
+        v
+ Claude reads the result
+```
+
+**How it knows what Claude saw.** For each line that was shown, the hook keeps a fingerprint of 8 bytes, not the text, and the name of the
+command that showed it. There is one such memory per session and per subagent. A block becomes a note only when at least 5 lines stood
+together, in the same order, in one earlier output. When the conversation is compacted or cleared, the memory is emptied too, because
+Claude no longer has those lines.
+
+**How it finds code.** No index, no database, no background process. `kr def` searches the files at that moment, with ripgrep or with its
+own search, then counts brackets to find where the function begins and ends. So the answer always fits the files as they are now.
+
+| Part | Its job |
+|---|---|
+| `src/hook.js` | Runs before a wait and after every terminal command: everything in the drawing |
+| `src/kr.js` | The `kr` command |
+| `src/blocks.js` | Where a function or class begins and ends |
+| `src/find.js` | The search for computers without ripgrep |
+| `src/logs.js` | Server logs: Laravel, PHP, Apache, nginx, LiteSpeed |
+| `src/audit.js`, `src/bill.js` | `kr audit`: adds up what your own sessions cost |
+| `src/sys.js`, `src/limit.js` | What differs between Windows, Mac and Linux; stops a search pattern that never ends |
+| `src/cloud.js` | The hook for Claude Code on the web |
+| `skill/SKILL.md` | Teaches Claude when to use which command |
+| `state/` | The memory and the saved output. It is made on your computer and stays there |
+
+It is plain JavaScript for Node, without packages and without a build step: what you read is what runs.
 
 ## What it does not do
 
