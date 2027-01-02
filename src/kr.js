@@ -706,7 +706,7 @@ const first = /^(read|outline|at|log|wait|strings)$/.test(cmd) ? 0 : /^(def|call
 const table = { strings: cmdStrings, def: cmdDef, calls: cmdCalls, at: cmdAt, cache: cmdCache, wait: cmdWait, read: cmdRead, outline: cmdOutline, grep: cmdGrep, log: cmdLog, run: cmdRun, filter: cmdFilter, show: cmdShow, gain: cmdGain, reset: cmdReset, audit: (a) => require('./audit.js').main(a) }; // audit loads only when asked: the hook requires this file on every call
 const fail = (e) => { process.stderr.write(`[kr] ${e.message}\n`); process.exitCode = 2; };
 if (require.main === module) {
-  process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(); throw e; }); // `kr grep x | head -3` closes the pipe early
+  process.stdout.on('error', (e) => { if (e.code === 'EPIPE' || e.code === 'EOF') process.exit(); throw e; }); // `kr grep x | head -3` closes the pipe early; Node 18 on Windows calls that EOF
   try {
     if (!table[cmd]) { console.log(HELP); process.exitCode = cmd && cmd !== 'help' && cmd !== '--help' ? 2 : 0; }
     else Promise.resolve(table[cmd](args)).catch(fail);

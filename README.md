@@ -90,9 +90,13 @@ Look at what it wrote in `<repo>/.claude`, then commit and push it. The installe
 
 | System | So far |
 |---|---|
-| Windows 11, Node 24, with and without ripgrep | tested |
-| Linux, Mac, other Node versions | the tests are written and run on GitHub, but have not run there yet |
-| Claude Code on the web | imitated on Windows, not tried in a real session |
+| Ubuntu, with and without ripgrep | every test passes on GitHub, Node 18, 22 and 24 |
+| Mac with Apple chip, with and without ripgrep | the same |
+| Mac with Intel chip, without ripgrep | the same |
+| Windows, with and without ripgrep | the same |
+| Alpine Linux, without bash and ripgrep | every test passes on GitHub, Node 22 |
+| Claude Code on the web | imitated on Ubuntu, not tried in a real session |
+| Other Linux systems, Windows with WSL | not tried |
 
 `node tools/test-all.js` runs every test on your system, in a few minutes. If something fails, please open an issue.
 
